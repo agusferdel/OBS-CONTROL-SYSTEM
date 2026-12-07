@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel Pro - Control OBS Unificado</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #0f172a;
+        color: #f8fafc;
+        padding: 1rem;
+        margin: 0;
+        box-sizing: border-box;
+      }
+      .card {
+        background: #1e293b;
+        padding: 1rem;
+        border-radius: 12px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        margin-bottom: 1rem;
+      }
+      h2 {
+        margin-top: 0;
+        font-size: 1rem;
+        color: #38bdf8;
+      }
+      input,
+      select,
+      button {
+        width: 100%;
+        padding: 0.5rem;
+        margin-top: 0.3rem;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #fff;
+        box-sizing: border-box;
+        font-size: 0.9rem;
+      }
+      input[type='range'] {
+        cursor: pointer;
+        padding: 0;
+      }
+      button {
+        background: #6366f1;
+        border: none;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      button:hover {
+        background: #4f46e5;
+      }
+      button.danger {
+        background: #ef4444;
+      }
+      button.sound-btn {
+        background: #10b981;
+      }
+      .row-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      #auth-screen {
+        max-width: 400px;
+        margin: 5rem auto;
+        text-align: center;
+        padding: 2rem;
+        display: block;
+      }
+      #app-screen {
+        display: none;
+        grid-template-columns: 1fr 420px;
+        gap: 1rem;
+        max-width: 1700px;
+        margin: 0 auto;
+        align-items: start;
+      }
+
+      .left-column {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        width: 100%;
+      }
+      .right-column {
+        overflow-y: auto;
+        max-height: 95vh;
+        padding-right: 5px;
+      }
+
+      .unified-canvas-box {
+        position: relative;
+        background: #0f172a;
+        border: 2px solid #38bdf8;
+        border-radius: 8px;
+        overflow: hidden;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+      }
+
+      #obs-video {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        background: #0f172a;
+        z-index: 1;
+      }
+
+      #preview-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 10;
+      }
+
+      .preview-item {
+        position: absolute;
+        cursor: grab;
+        border: 2px dashed #38bdf8;
+        user-select: none;
+        background: rgba(0, 0, 0, 0.4);
+      }
+      .preview-item:active {
+        cursor: grabbing;
+      }
+      .preview-item img,
+      .preview-item video,
+      .preview-item iframe {
+        display: block;
+        width: 100%;
+        pointer-events: none;
+      }
+
+      .resize-handle {
+        position: absolute;
+        right: -6px;
+        bottom: -6px;
+        width: 14px;
+        height: 14px;
+        background: #38bdf8;
+        border: 2px solid #0f172a;
+        border-radius: 50%;
+        cursor: se-resize;
+        z-index: 15;
+      }
+
+      .item-list,
+      .sound-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 180px;
+        overflow-y: auto;
+      }
+      .item-row,
+      .sound-row {
+        display: flex;
+        flex-direction: column;
+        background: #334155;
+        padding: 0.5rem;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        gap: 5px;
+      }
+      .item-row-top,
+      .sound-row-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .item-row span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 220px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="auth-screen" class="card">
+      <h2>🔒 Acceso Restringido</h2>
+      <p style="color: #94a3b8; font-size: 0.85rem">
+        Introduce tu PIN de acceso:
+      </p>
+      <input
+        type="password"
+        id="pinInput"
+        placeholder="••••"
+        style="text-align: center; letter-spacing: 6px; font-size: 1.4rem"
+        maxlength="4"
+      />
+      <button id="loginBtn" style="margin-top: 1rem">Entrar al Panel</button>
+    </div>
+
+    <div id="app-screen">
+      <div class="left-column">
+        <div
+          class="card"
+          style="display: flex; flex-direction: column; margin-bottom: 0"
+        >
+          <h2>Panel de Control Unificado (Retorno OBS + Interactividad)</h2>
+          <div class="unified-canvas-box" style="margin-top: 0.5rem">
+            <div
+              style="
+                position: absolute;
+                top: 8px;
+                left: 8px;
+                z-index: 20;
+                display: flex;
+                gap: 8px;
+                align-items: center;
+              "
+            >
+              <span
+                id="obsStatusLabel"
+                style="
+                  background: rgba(15, 23, 42, 0.85);
+                  padding: 4px 8px;
+                  border-radius: 4px;
+                  font-size: 0.75rem;
+                  color: #38bdf8;
+                "
+                >Lienzo Independiente</span
+              >
+              <button
+                id="toggleObsBtn"
+                style="
+                  width: auto;
+                  padding: 3px 10px;
+                  font-size: 0.75rem;
+                  background: #334155;
+                  margin-top: 0;
+                "
+              >
+                Conectar OBS
+              </button>
+            </div>
+            <video
+              id="obs-video"
+              autoplay
+              muted
+              playsinline
+              controls="false"
+            ></video>
+            <div id="preview-canvas"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="right-column">
+        <div class="card">
+          <h2>1. Añadir Imagen, GIF, Vídeo o Short</h2>
+          <input type="file" id="mediaFile" accept="image/*,video/*" />
+          <input
+            type="text"
+            id="mediaUrl"
+            placeholder="O pega URL (Imagen, GIF, MP4 o Link YouTube/Short)"
+            style="margin-top: 5px"
+          />
+          <div class="row-grid" style="margin-top: 5px">
+            <div>
+              <input
+                type="number"
+                id="mediaSize"
+                value="350"
+                min="50"
+                max="1500"
+                placeholder="Ancho px"
+              />
+            </div>
+            <div>
+              <button
+                id="uploadBtn"
+                style="background: #38bdf8; color: #0f172a; margin-top: 0"
+              >
+                Lanzar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>2. Efectos de Sonido</h2>
+          <input type="file" id="soundFile" accept="audio/*" />
+          <input
+            type="text"
+            id="soundUrl"
+            placeholder="O URL de audio"
+            style="margin-top: 5px"
+          />
+          <input
+            type="text"
+            id="soundName"
+            placeholder="Nombre (ej: Risa)"
+            style="margin-top: 5px"
+          />
+          <div class="row-grid" style="margin-top: 6px">
+            <button id="addSoundBtn" style="background: #10b981; margin-top: 0">
+              Añadir Sonido
+            </button>
+            <button id="stopSoundBtn" class="danger" style="margin-top: 0">
+              ⏹️ Parar Audio
+            </button>
+          </div>
+          <div
+            id="soundListContainer"
+            class="sound-list"
+            style="margin-top: 8px"
+          ></div>
+        </div>
+
+        <div class="card">
+          <h2>Elementos Activos (Tamaño y Opacidad)</h2>
+          <div id="activeItems" class="item-list">Cargando...</div>
+          <button class="danger" id="clearBtn" style="margin-top: 0.5rem">
+            Limpiar Pantalla
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let globalWs = null;
+      let currentAudio = null;
+
+      window.playSound = function (url, volume = 1) {
+        if (globalWs && globalWs.readyState === WebSocket.OPEN) {
+          globalWs.send(
+            JSON.stringify({ type: 'PLAY_SOUND', payload: { url, volume } })
+          );
+        }
+        playLocalAudio(url, volume);
+      };
+
+      function playLocalAudio(url, volume = 1) {
+        if (currentAudio) {
+          currentAudio.pause();
+          currentAudio = null;
+        }
+        currentAudio = new Audio(url);
+        currentAudio.volume = Math.max(0, Math.min(1, volume));
+        currentAudio
+          .play()
+          .catch((e) => console.log('Audio local bloqueado:', e));
+      }
+
+      window.stopSound = function () {
+        if (globalWs && globalWs.readyState === WebSocket.OPEN) {
+          globalWs.send(JSON.stringify({ type: 'STOP_SOUND' }));
+        }
+        stopLocalAudio();
+      };
+
+      function stopLocalAudio() {
+        if (currentAudio) {
+          currentAudio.pause();
+          currentAudio.currentTime = 0;
+          currentAudio = null;
+        }
+      }
+
+      window.removeSound = function (id) {
+        if (globalWs && globalWs.readyState === WebSocket.OPEN) {
+          globalWs.send(
+            JSON.stringify({ type: 'REMOVE_SOUND', payload: { id } })
+          );
+        }
+      };
+
+      window.removeItem = function (id) {
+        if (globalWs && globalWs.readyState === WebSocket.OPEN) {
+          globalWs.send(
+            JSON.stringify({ type: 'REMOVE_ITEM', payload: { id } })
+          );
+        }
+      };
+
+      const pinInput = document.getElementById('pinInput');
+      const loginBtn = document.getElementById('loginBtn');
+      const authScreen = document.getElementById('auth-screen');
+      const appScreen = document.getElementById('app-screen');
+
+      pinInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') loginBtn.click();
+      });
+
+      loginBtn.addEventListener('click', async () => {
+        const pin = pinInput.value.trim();
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            authScreen.style.display = 'none';
+            appScreen.style.display = 'grid';
+            initApp();
+          } else {
+            alert('PIN incorrecto');
+            pinInput.value = '';
+          }
+        } catch (err) {
+          console.error('Error en login:', err);
+          alert('Error al conectar con el servidor');
+        }
+      });
+
+      async function initApp() {
+        const videoElement = document.getElementById('obs-video');
+        const toggleObsBtn = document.getElementById('toggleObsBtn');
+        const obsStatusLabel = document.getElementById('obsStatusLabel');
+        let peerConnection = null;
+        let isObsConnected = false;
+
+        toggleObsBtn.addEventListener('click', () => {
+          if (isObsConnected) disconnectWHEP();
+          else connectWHEP();
+        });
+
+        async function connectWHEP() {
+          toggleObsBtn.textContent = 'Conectando...';
+          toggleObsBtn.style.background = '#eab308';
+
+          try {
+            peerConnection = new RTCPeerConnection({
+              iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+            });
+
+            peerConnection.addTransceiver('video', { direction: 'recvonly' });
+            peerConnection.addTransceiver('audio', { direction: 'recvonly' });
+
+            peerConnection.ontrack = (event) => {
+              obsStatusLabel.textContent = 'Lienzo en Vivo (OBS Conectado)';
+              if (videoElement.srcObject !== event.streams[0]) {
+                videoElement.srcObject = event.streams[0];
+                videoElement
+                  .play()
+                  .catch((err) => console.log('Audio/Vídeo bloqueado:', err));
+              }
+            };
+
+            const offer = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offer);
+
+            const whepUrl = `${window.location.protocol}//${window.location.host}/whep`;
+            const response = await fetch(whepUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/sdp' },
+              body: offer.sdp,
+            });
+
+            if (response.ok) {
+              const answerSdp = await response.text();
+              await peerConnection.setRemoteDescription({
+                type: 'answer',
+                sdp: answerSdp,
+              });
+              isObsConnected = true;
+              toggleObsBtn.textContent = 'Desconectar OBS';
+              toggleObsBtn.style.background = '#ef4444';
+            } else {
+              throw new Error('Respuesta WHEP no válida');
+            }
+          } catch (e) {
+            alert('No se pudo conectar con el stream de OBS.');
+            disconnectWHEP();
+          }
+        }
+
+        function disconnectWHEP() {
+          if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+          }
+          videoElement.srcObject = null;
+          obsStatusLabel.textContent = 'Lienzo Independiente';
+          isObsConnected = false;
+          toggleObsBtn.textContent = 'Conectar OBS';
+          toggleObsBtn.style.background = '#334155';
+        }
+
+        let itemsData = [];
+        let soundsData = [];
+
+        const protocol =
+          window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        globalWs = new WebSocket(protocol + window.location.host);
+
+        globalWs.onmessage = (event) => {
+          const data = JSON.parse(event.data);
+          if (data.type === 'INIT' || data.type === 'UPDATE') {
+            itemsData = data.items;
+            renderPreviewAndList();
+          }
+          if (data.type === 'INIT' || data.type === 'SOUND_UPDATE') {
+            soundsData = data.sounds || [];
+            renderSoundList();
+          }
+          if (data.type === 'SOUND') {
+            playLocalAudio(data.url, data.volume);
+          }
+          if (data.type === 'STOP_SOUND') {
+            stopLocalAudio();
+          }
+        };
+
+        const uploadBtn = document.getElementById('uploadBtn');
+        const mediaFile = document.getElementById('mediaFile');
+        const mediaUrlInput = document.getElementById('mediaUrl');
+        const mediaSize = document.getElementById('mediaSize');
+        const canvas = document.getElementById('preview-canvas');
+
+        uploadBtn.addEventListener('click', async () => {
+          let finalUrl = '';
+          const file = mediaFile.files[0];
+          const typedUrl = mediaUrlInput.value.trim();
+
+          if (file) {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch('/api/upload', {
+              method: 'POST',
+              body: formData,
+            });
+            const result = await res.json();
+            if (result.success) finalUrl = result.url;
+          } else if (typedUrl) {
+            finalUrl = typedUrl;
+          } else {
+            return alert('Sube un archivo o pega una URL.');
+          }
+
+          globalWs.send(
+            JSON.stringify({
+              type: 'ADD_ITEM',
+              payload: {
+                url: finalUrl,
+                width: parseInt(mediaSize.value) || 350,
+                x: 1000,
+                y: 600,
+              },
+            })
+          );
+
+          mediaFile.value = '';
+          mediaUrlInput.value = '';
+        });
+
+        document
+          .getElementById('addSoundBtn')
+          .addEventListener('click', async () => {
+            const file = document.getElementById('soundFile').files[0];
+            const urlInput = document.getElementById('soundUrl').value.trim();
+            const nameInput =
+              document.getElementById('soundName').value.trim() || 'Efecto';
+
+            let soundUrl = '';
+            if (file) {
+              const formData = new FormData();
+              formData.append('file', file);
+              const res = await fetch('/api/upload', {
+                method: 'POST',
+                body: formData,
+              });
+              const result = await res.json();
+              if (result.success) soundUrl = result.url;
+            } else if (urlInput) {
+              soundUrl = urlInput;
+            } else {
+              return alert('Selecciona un archivo de audio o URL.');
+            }
+
+            globalWs.send(
+              JSON.stringify({
+                type: 'ADD_SOUND',
+                payload: { name: nameInput, url: soundUrl },
+              })
+            );
+
+            document.getElementById('soundFile').value = '';
+            document.getElementById('soundUrl').value = '';
+            document.getElementById('soundName').value = '';
+          });
+
+        document
+          .getElementById('stopSoundBtn')
+          .addEventListener('click', () => {
+            window.stopSound();
+          });
+
+        function renderSoundList() {
+          const container = document.getElementById('soundListContainer');
+          container.innerHTML = '';
+          if (soundsData.length === 0) {
+            container.innerHTML =
+              '<p style="color: #94a3b8; font-size: 0.8rem;">No hay sonidos.</p>';
+            return;
+          }
+          soundsData.forEach((sound) => {
+            const row = document.createElement('div');
+            row.className = 'sound-row';
+            const currentVol = sound.volume ?? 1;
+            row.innerHTML = `
+                        <div class="sound-row-top">
+                            <button class="sound-btn" style="flex: 1; margin-right: 6px; padding: 0.3rem;" onclick="window.playSound('${sound.url}', document.getElementById('vol_${sound.id}').value)">🔊 ${sound.name}</button>
+                            <button style="width: auto; padding: 0.3rem 0.5rem; background: #ef4444;" onclick="window.removeSound(${sound.id})">X</button>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: #94a3b8;">
+                            <span>Volumen:</span>
+                            <input type="range" id="vol_${sound.id}" min="0" max="1" step="0.05" value="${currentVol}" style="flex: 1;">
+                        </div>
+                    `;
+            container.appendChild(row);
+          });
+        }
+
+        function renderPreviewAndList() {
+          canvas.innerHTML = '';
+          const activeDiv = document.getElementById('activeItems');
+          activeDiv.innerHTML = '';
+
+          if (itemsData.length === 0) {
+            activeDiv.innerHTML =
+              '<p style="color: #94a3b8; font-size: 0.8rem;">No hay elementos activos.</p>';
+            return;
+          }
+
+          itemsData.forEach((item) => {
+            const row = document.createElement('div');
+            row.className = 'item-row';
+            const currentOpacity = item.opacity ?? 1;
+            row.innerHTML = `
+                        <div class="item-row-top">
+                            <span>🔗 ${item.mediaType === 'youtube_short' ? 'Short' : item.mediaType === 'youtube_video' ? 'YouTube' : item.mediaType === 'video' ? 'Vídeo' : 'Imagen'}</span>
+                            <button style="width: auto; padding: 0.2rem 0.5rem; background: #ef4444;" onclick="window.removeItem(${item.id})">Quitar</button>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: #94a3b8;">
+                            <span>Opacidad:</span>
+                            <input type="range" min="0.1" max="1" step="0.05" value="${currentOpacity}" oninput="
+                                globalWs.send(JSON.stringify({
+                                    type: 'UPDATE_ITEM_OPACITY',
+                                    payload: { id: ${item.id}, opacity: parseFloat(this.value) }
+                                }))
+                            " style="flex: 1;">
+                        </div>
+                    `;
+            activeDiv.appendChild(row);
+
+            const prev = document.createElement('div');
+            prev.className = 'preview-item';
+
+            const scaleX = canvas.clientWidth / 2560;
+            const scaleY = canvas.clientHeight / 1440;
+
+            const currentWidth = (item.width || 350) * scaleX;
+            prev.style.width = `${currentWidth}px`;
+            prev.style.left = `${item.x * scaleX}px`;
+            prev.style.top = `${item.y * scaleY}px`;
+            prev.style.opacity = currentOpacity;
+
+            let mediaEl;
+            if (item.mediaType === 'youtube_short') {
+              mediaEl = document.createElement('iframe');
+              mediaEl.src = item.url;
+              mediaEl.style.border = 'none';
+              mediaEl.allow =
+                'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+              prev.style.aspectRatio = '9 / 16';
+            } else if (item.mediaType === 'youtube_video') {
+              mediaEl = document.createElement('iframe');
+              mediaEl.src = item.url;
+              mediaEl.style.border = 'none';
+              mediaEl.allow =
+                'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+              prev.style.aspectRatio = '16 / 9';
+            } else if (item.mediaType === 'video') {
+              mediaEl = document.createElement('video');
+              mediaEl.src = item.url;
+              mediaEl.autoplay = true;
+              mediaEl.loop = true;
+              mediaEl.muted = false;
+              mediaEl.playsInline = true;
+              prev.style.aspectRatio = '16 / 9';
+            } else {
+              mediaEl = document.createElement('img');
+              mediaEl.src = item.url;
+              prev.style.aspectRatio = 'auto';
+            }
+            prev.appendChild(mediaEl);
+
+            const handle = document.createElement('div');
+            handle.className = 'resize-handle';
+            prev.appendChild(handle);
+
+            let isDragging = false;
+            let isResizing = false;
+            let startX, startY, startWidth;
+
+            prev.onmousedown = (e) => {
+              if (e.target === handle) return;
+              isDragging = true;
+              startX = e.clientX - prev.offsetLeft;
+              startY = e.clientY - prev.offsetTop;
+              e.stopPropagation();
+            };
+
+            handle.onmousedown = (e) => {
+              isResizing = true;
+              startX = e.clientX;
+              startWidth = prev.offsetWidth;
+              e.stopPropagation();
+              e.preventDefault();
+            };
+
+            window.addEventListener('mousemove', (e) => {
+              if (isDragging) {
+                let newLeft = e.clientX - startX;
+                let newTop = e.clientY - startY;
+                prev.style.left = `${newLeft}px`;
+                prev.style.top = `${newTop}px`;
+                globalWs.send(
+                  JSON.stringify({
+                    type: 'UPDATE_ITEM_POS',
+                    payload: {
+                      id: item.id,
+                      x: newLeft / scaleX,
+                      y: newTop / scaleY,
+                    },
+                  })
+                );
+              } else if (isResizing) {
+                let dx = e.clientX - startX;
+                let newWidthScreen = Math.max(50, startWidth + dx);
+                prev.style.width = `${newWidthScreen}px`;
+                globalWs.send(
+                  JSON.stringify({
+                    type: 'UPDATE_ITEM_SIZE',
+                    payload: { id: item.id, width: newWidthScreen / scaleX },
+                  })
+                );
+              }
+            });
+
+            window.addEventListener('mouseup', () => {
+              isDragging = false;
+              isResizing = false;
+            });
+
+            canvas.appendChild(prev);
+          });
+        }
+
+        document.getElementById('clearBtn').onclick = () =>
+          globalWs.send(JSON.stringify({ type: 'CLEAR' }));
+      }
+    </script>
+  </body>
+</html>

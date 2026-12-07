@@ -1,0 +1,76 @@
+# Panel Pro - Sistema de Control Remoto para OBS (Manual de Instrucciones)
+
+Este documento describe la arquitectura, los componentes, la instalación y la guía de puesta en marcha para el sistema de control remoto de OBS con lienzo interactivo, streaming WHEP, autenticación por PIN, gestión de archivos y redimensionamiento en tiempo real.
+
+---
+
+## 1. Características Principales
+- **Lienzo Unificado (2560x1440):** Permite ver el retorno de vídeo de OBS (vía WHEP) en segundo plano y superponer elementos interactivos (imágenes/GIFs).
+- **Manipulación en Tiempo Real:** Arrastra elementos libremente y usa el tirador de la esquina inferior derecha para redimensionar al vuelo.
+- **Soundboard Sincronizado:** Añade archivos de audio o URLs, reprodúcelos de forma remota y utiliza el botón global de parada (`Stop`).
+- **Seguridad y Acceso Remoto:** Autenticación por PIN (`1234`) y compatibilidad total con túneles públicos (Cloudflare Tunnel) mediante un proxy integrado en el servidor.
+
+---
+
+## 2. Estructura de Archivos del Proyecto
+El proyecto debe organizarse en la siguiente estructura de carpetas:
+
+```text
+tu-proyecto/
+│
+├── server.js               # Servidor principal de Node.js (Express + WebSockets + Proxy WHEP)
+├── package.json            # Dependencias del proyecto
+└── public/
+    ├── index.html          # Panel de control unificado y lienzo interactivo
+    ├── obs.html            # Overlay para añadir como fuente de navegador en OBS
+    └── uploads/            # Carpeta automática para imágenes y audios subidos
+```
+
+---
+
+## 3. Instalación de Dependencias
+Abre una terminal en la carpeta raíz de tu proyecto e instala los paquetes necesarios mediante npm:
+
+```bash
+npm init -y
+npm install express ws multer
+```
+
+---
+
+## 4. Guía de Puesta en Marcha (Paso a Paso)
+
+Para poner en marcha el sistema completo tanto para uso local como para acceso externo a través de internet, sigue estos pasos:
+
+### Paso 1: Iniciar MediaMTX (Servidor de Vídeo)
+1. Asegúrate de tener **MediaMTX** configurado y listo en tu ordenador.
+2. Arranca el servicio para que escuche en el puerto de vídeo por defecto (`8889`).
+
+### Paso 2: Configurar y Emitir desde OBS Studio
+1. Abre **OBS Studio**.
+2. Añade los elementos necesarios en tu escena (incluyendo la fuente de navegador con tu archivo `public/obs.html`).
+3. Configura la emisión para enviar el flujo WebRTC/WHEP hacia MediaMTX en la ruta `mystream`.
+4. Verifica en la terminal de MediaMTX que el flujo se encuentra activo (`stream is available and online, 2 tracks (Opus, H264)`).
+
+### Paso 3: Arrancar el Servidor Node.js
+1. Abre una terminal en la raíz de tu proyecto.
+2. Ejecuta el servidor web local:
+   ```bash
+   node server.js
+   ```
+3. Comprueba el mensaje de confirmación: `Servidor activo en http://localhost:3000`.
+
+### Paso 4: Exponer el Sistema al Exterior con Cloudflare Tunnel
+Para que usuarios fuera de tu red local puedan acceder de forma segura y ver el retorno de vídeo sin problemas de contenido mixto:
+1. Abre una segunda ventana de terminal.
+2. Lanza el túnel rápido de Cloudflare para el puerto web principal (`3000`):
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   ```
+3. Cloudflare te generará una URL pública dinámica (ejemplo: `https://xxxx-xxxx.trycloudflare.com`).
+
+---
+
+## 5. Modos de Uso
+- **En Red Local:** Entra desde cualquier navegador en `http://localhost:3000`. Introduce el PIN (`1234`) para desbloquear el panel.
+- **En Remoto (Fuera de casa):** Comparte la URL pública que te proporcionó Cloudflare. Los usuarios introducirán el PIN y podrán interactuar con el panel, mover y redimensionar elementos, reproducir audios y visualizar el retorno de vídeo de OBS en tiempo real gracias al proxy WHEP integrado.
